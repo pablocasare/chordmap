@@ -1,0 +1,131 @@
+name: Build TokenWise ChordMap
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Linux deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build pkg-config libasound2-dev libfreetype6-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libfontconfig1-dev
+
+      - name: Configure & Run Unit Tests
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target ChordMapUnitTests --parallel 4
+          ./build/ChordMapUnitTests
+
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build Universal (Apple Silicon + Intel)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          cmake --build build --config Release --target TokenWiseChordMap_VST3 TokenWiseChordMap_AU TokenWiseChordMap_Standalone --parallel 4
+
+      - name: Package macOS Installer
+        run: |
+          A="build/TokenWiseChordMap_artefacts/Release"
+          mkdir -p root/Library/Audio/Plug-Ins/VST3 root/Library/Audio/Plug-Ins/Components root/Applications
+          cp -R "$A/VST3/TokenWise ChordMap.vst3"           root/Library/Audio/Plug-Ins/VST3/
+          cp -R "$A/AU/TokenWise ChordMap.component"        root/Library/Audio/Plug-Ins/Components/
+          cp -R "$A/Standalone/TokenWise ChordMap.app"      root/Applications/
+
+          for b in "root/Library/Audio/Plug-Ins/VST3/TokenWise ChordMap.vst3" \
+                   "root/Library/Audio/Plug-Ins/Components/TokenWise ChordMap.component" \
+                   "root/Applications/TokenWise ChordMap.app"; do
+            codesign --force --deep --sign - "$b"
+          done
+
+          lipo -info "root/Library/Audio/Plug-Ins/VST3/TokenWise ChordMap.vst3/Contents/MacOS/TokenWise ChordMap"
+
+          pkgbuild --analyze --root root comp.plist
+          i=0; while /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" comp.plist 2>/dev/null; do i=$((i+1)); done
+
+          mkdir -p scripts
+          printf '#!/bin/sh\nkillall -9 AudioComponentRegistrar 2>/dev/null || true\nexit 0\n' > scripts/postinstall
+          chmod +x scripts/postinstall
+
+          pkgbuild --root root --component-plist comp.plist --scripts scripts \
+                   --identifier com.tokenwise.chordmap --version 1.0.0 --install-location / \
+                   "TokenWise-ChordMap-Mac-Installer.pkg"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TokenWise-ChordMap-Mac-Installer
+          path: TokenWise-ChordMap-Mac-Installer.pkg
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build Windows x64 (FL Studio VST3 + Standalone)
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          cmake --build build --config Release --target TokenWiseChordMap_VST3 TokenWiseChordMap_Standalone --parallel 4
+
+      - name: Package Windows Installer & Zip
+        shell: pwsh
+        run: |
+          $A = "build/TokenWiseChordMap_artefacts/Release"
+          if (!(Test-Path "$A/VST3/TokenWise ChordMap.vst3")) { throw "VST3 missing" }
+          if (!(Test-Path "$A/Standalone/TokenWise ChordMap.exe")) { throw "Standalone missing" }
+          New-Item -ItemType Directory -Force stage | Out-Null
+          Copy-Item -Recurse "$A/VST3/TokenWise ChordMap.vst3" stage/
+          Copy-Item "$A/Standalone/TokenWise ChordMap.exe" stage/
+          Compress-Archive -Path stage/* -DestinationPath TokenWise-ChordMap-Windows-x64.zip -Force
+
+          $iss = @'
+          [Setup]
+          AppId={{9A4F3E21-7C8B-4D19-B2E6-5457434D3130}
+          AppName=TokenWise ChordMap
+          AppVersion=1.0.0
+          AppPublisher=TokenWise
+          DefaultDirName={autopf}\TokenWise\ChordMap
+          DefaultGroupName=TokenWise
+          DisableProgramGroupPage=yes
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+          PrivilegesRequired=admin
+          OutputDir=out
+          OutputBaseFilename=TokenWise-ChordMap-Windows-Installer
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+          UninstallDisplayName=TokenWise ChordMap
+
+          [Files]
+          Source: "stage\TokenWise ChordMap.vst3\*"; DestDir: "{commoncf64}\VST3\TokenWise ChordMap.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
+          Source: "stage\TokenWise ChordMap.exe"; DestDir: "{app}"; Flags: ignoreversion
+
+          [Icons]
+          Name: "{group}\TokenWise ChordMap"; Filename: "{app}\TokenWise ChordMap.exe"
+          Name: "{group}\Uninstall TokenWise ChordMap"; Filename: "{uninstallexe}"
+
+          [UninstallDelete]
+          Type: filesandordirs; Name: "{commoncf64}\VST3\TokenWise ChordMap.vst3"
+          '@
+          $iss | Set-Content -Encoding UTF8 chordmap.iss
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc chordmap.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TokenWise-ChordMap-Windows
+          path: |
+            out/TokenWise-ChordMap-Windows-Installer.exe
+            TokenWise-ChordMap-Windows-x64.zip
