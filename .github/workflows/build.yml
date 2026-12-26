@@ -73,7 +73,7 @@ jobs:
       - name: Build Windows x64 (FL Studio VST3 + Standalone)
         shell: pwsh
         run: |
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          cmake -S . -B build -A x64
           cmake --build build --config Release --target TokenWiseChordMap_VST3 TokenWiseChordMap_Standalone --parallel 4
 
       - name: Package Windows Installer & Zip
