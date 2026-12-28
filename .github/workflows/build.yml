@@ -24,7 +24,7 @@ jobs:
           ./build/ChordMapUnitTests
 
   mac:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
 
