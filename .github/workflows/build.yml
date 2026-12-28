@@ -91,7 +91,7 @@ jobs:
           [Setup]
           AppId={{9A4F3E21-7C8B-4D19-B2E6-5457434D3130}
           AppName=TokenWise ChordMap
-          AppVersion=1.0.1
+          AppVersion=1.2.0
           AppPublisher=TokenWise
           DefaultDirName={autopf}\TokenWise\ChordMap
           DefaultGroupName=TokenWise

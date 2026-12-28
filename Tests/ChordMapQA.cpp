@@ -104,12 +104,18 @@ int main (int argc, char** argv)
     ed->forceRefreshUI();
     if (! saveShot ("04_bass_offbeat.png")) return 7;
 
-    // Shot 5: demo with suggestions based on notes
+    // Shot 5: a hook written over the chords, melody track
+    proc.modifyModel ([] (tw::ProjectModel& m) { m.activeTrackIndex = 1; m.generateHook (tw::HookStyle::Groove, 11); });
+    ed->selectTrackForQA (1);
+    ed->forceRefreshUI();
+    if (! saveShot ("05_hook_melody.png")) return 9;
+
+    // Shot 6: demo with suggestions based on notes
     ed->loadDemoForQA();
     ed->selectTrackForQA (1);
     ed->setSuggestVisible (true, 1);
     ed->forceRefreshUI();
-    if (! saveShot ("05_suggest_from_notes.png")) return 8;
+    if (! saveShot ("06_suggest_from_notes.png")) return 8;
 
     std::printf ("ALL QA PASSED!\n");
     return 0;

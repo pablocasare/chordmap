@@ -9,7 +9,7 @@ class PianoRollComponent : public juce::Component,
                            public juce::DragAndDropTarget
 {
 public:
-    static constexpr int ChordLaneH = 56;
+    static constexpr int ChordLaneH = 80;   // bar ruler + chord row + tension curve
     static constexpr int KeyColW    = 58;
     static constexpr float RowH     = 20.0f;
     static constexpr int MinMidi    = 24; // C1

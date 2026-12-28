@@ -1,6 +1,11 @@
 #include "ProjectModel.h"
 #include <algorithm>
 #include <cmath>
+#include <random>
+
+static inline int juce_clamp_int (int v, int a, int b) { return v < a ? a : (v > b ? b : v); }
+static inline double juce_clamp_double (double v, double a, double b) { return v < a ? a : (v > b ? b : v); }
+#include <array>
 
 namespace tw
 {
@@ -55,6 +60,42 @@ const Idea ideas[] = {
 };
 }
 
+const char* hookStyleName (HookStyle s)
+{
+    switch (s)
+    {
+        case HookStyle::Groove: return "Groove";
+        case HookStyle::Garage: return "Garage";
+        case HookStyle::Anthem: return "Anthem";
+        case HookStyle::Bounce: return "Bounce";
+        default:                return "Groove";
+    }
+}
+
+const char* voicingName (Voicing v)
+{
+    switch (v)
+    {
+        case Voicing::Close: return "Close";
+        case Voicing::Wide:  return "Wide";
+        case Voicing::High:  return "High";
+        case Voicing::Low:   return "Low";
+        default:             return "Close";
+    }
+}
+
+const char* chordColorName (ChordColor c)
+{
+    switch (c)
+    {
+        case ChordColor::Simple:   return "Simple";
+        case ChordColor::Sevenths: return "7ths";
+        case ChordColor::Ninths:   return "add9";
+        case ChordColor::Lush:     return "Lush 9ths";
+        default:                   return "Simple";
+    }
+}
+
 int numProgressionIdeas() { return (int) (sizeof (ideas) / sizeof (ideas[0])); }
 const char* progressionIdeaName (int idx) { return ideas[std::clamp (idx, 0, numProgressionIdeas() - 1)].name; }
 
@@ -68,7 +109,11 @@ void ProjectModel::loadBlank()
     keyRoot = 9;                       // A minor: dark, works for tech house and garage
     scaleType = ScaleType::NaturalMinor;
     chordStyle = ChordStyle::Hold;
+    voicing = Voicing::Close;
     lockToKey = true;
+    swing = 0.5;
+    bassStyle = -1;
+    bassFollow = false;
     bpm = 124.0;
     numBars = 4;
     quantizeBeats = 0.25;
@@ -76,9 +121,9 @@ void ProjectModel::loadBlank()
     nextTrackId = 1;
     tracks.clear();
     progression.clear();
-    addTrack ("Chords", 0xffd4ff3a, VoicePreset::WarmEPiano,  true);
-    addTrack ("Melody", 0xff5cc8ff, VoicePreset::Pluck,       false);
-    addTrack ("Bass",   0xff9b8cff, VoicePreset::WarmSubBass, false);
+    addTrack ("Chords", 0xff7fd8be, VoicePreset::WarmEPiano,  true);
+    addTrack ("Melody", 0xff7fb8e8, VoicePreset::Pluck,       false);
+    addTrack ("Bass",   0xffa99bea, VoicePreset::WarmSubBass, false);
     tracks[0].volume = 0.78f;
     tracks[1].volume = 0.85f;
     tracks[2].volume = 0.82f;
@@ -127,6 +172,7 @@ void ProjectModel::generateBass (BassStyle style)
 {
     const int bi = bassTrackIndex();
     if (bi < 0) return;
+    bassStyle = (int) style;
     auto& notes = tracks[(size_t) bi].notes;
     notes.clear();
     for (const auto& slot : progression)
@@ -153,6 +199,281 @@ void ProjectModel::generateBass (BassStyle style)
             default: break;
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Progression generator: a first-order Markov chain over scale degrees, weighted
+// the way minor-key club music actually moves (i, VI, iv, VII, III dominate; v and
+// ii(dim) are colour). Works for major keys too (I, vi, IV ... by the same degrees).
+// ---------------------------------------------------------------------------
+void ProjectModel::randomProgression (uint32_t seed)
+{
+    std::mt19937 rng (seed);
+    static const float T[7][7] = {
+        //  i     ii    III   iv    v     VI    VII
+        { 0.00f, 0.03f, 0.10f, 0.25f, 0.07f, 0.30f, 0.25f },   // from i
+        { 0.40f, 0.00f, 0.05f, 0.05f, 0.40f, 0.05f, 0.05f },   // from ii
+        { 0.15f, 0.00f, 0.00f, 0.20f, 0.05f, 0.25f, 0.35f },   // from III
+        { 0.30f, 0.02f, 0.08f, 0.00f, 0.15f, 0.20f, 0.25f },   // from iv
+        { 0.45f, 0.00f, 0.05f, 0.20f, 0.00f, 0.25f, 0.05f },   // from v
+        { 0.20f, 0.02f, 0.23f, 0.25f, 0.05f, 0.00f, 0.25f },   // from VI
+        { 0.40f, 0.00f, 0.20f, 0.15f, 0.00f, 0.25f, 0.00f },   // from VII
+    };
+    std::uniform_real_distribution<float> u (0.0f, 1.0f);
+    int deg = u (rng) < 0.8f ? 0 : 5;     // usually start home, sometimes on VI for a lift
+    std::vector<int> degs;
+    for (int bar = 0; bar < std::min (numBars, 4); ++bar)
+    {
+        degs.push_back (deg);
+        float r = u (rng), acc = 0.0f;
+        int next = 0;
+        for (int k = 0; k < 7; ++k) { acc += T[deg][k]; if (r <= acc) { next = k; break; } }
+        if (bar == 2 && next == 0) next = 6;     // keep bar 4 off the tonic so the loop pulls back to bar 1
+        deg = next;
+    }
+    progression.clear();
+    for (int bar = 0; bar < numBars; ++bar)
+    {
+        int d = degs[(size_t) (bar % (int) degs.size())];
+        if (numBars == 8 && bar == 7 && d == 0) d = 6;
+        progression.push_back ({ bar * 4.0, 4.0, diatonicChord (d), 0 });
+    }
+    rebuildChordsTrack();
+}
+
+void ProjectModel::recolorChords (ChordColor color)
+{
+    for (auto& c : progression)
+    {
+        auto q = c.chord.quality;
+        const bool sus = q == ChordQuality::Sus2 || q == ChordQuality::Sus4;
+        if (sus) continue;
+        const bool dim = q == ChordQuality::Dim || q == ChordQuality::Min7b5;
+        const bool minor = q == ChordQuality::Minor || q == ChordQuality::Min7 || q == ChordQuality::MinAdd9
+                        || q == ChordQuality::Min9 || q == ChordQuality::Min6;
+        const bool dom = q == ChordQuality::Dom7;
+        if (dim) { c.chord.quality = color == ChordColor::Simple ? ChordQuality::Dim : ChordQuality::Min7b5; continue; }
+        switch (color)
+        {
+            case ChordColor::Simple:   q = minor ? ChordQuality::Minor : ChordQuality::Major; break;
+            case ChordColor::Sevenths: q = minor ? ChordQuality::Min7 : (dom ? ChordQuality::Dom7 : ChordQuality::Maj7); break;
+            case ChordColor::Ninths:   q = minor ? ChordQuality::MinAdd9 : (dom ? ChordQuality::Dom7 : ChordQuality::Add9); break;
+            case ChordColor::Lush:     q = minor ? ChordQuality::Min9 : (dom ? ChordQuality::Dom7 : ChordQuality::Maj9); break;
+            default: break;
+        }
+        c.chord.quality = q;
+    }
+    rebuildChordsTrack();
+}
+
+// ---------------------------------------------------------------------------
+// Hook generator. Rule-based, in the spirit of motif-driven expert systems
+// (e.g. MeloForm, Computoser): a 1-bar motif whose strong-beat notes are chord
+// tones and whose weak-beat notes move by step through the scale, repeated over
+// an A A' B A'' form with each repeat re-fitted to the bar's chord, ending on the
+// root. Rhythms are genre templates on a 16th grid.
+// ---------------------------------------------------------------------------
+void ProjectModel::generateHook (HookStyle style, uint32_t seed)
+{
+    Track* tr = activeTrack();
+    if (tr == nullptr || tr->isChordTrack) return;
+    const int ti = activeTrackIndex;
+    std::mt19937 rng (seed);
+    auto chance = [&] (float p) { return std::uniform_real_distribution<float> (0.0f, 1.0f) (rng) < p; };
+    auto pick = [&] (int n) { return std::uniform_int_distribution<int> (0, std::max (0, n - 1)) (rng); };
+
+    // rhythm templates: {step, lengthSteps}
+    using Pat = std::vector<std::pair<int, int>>;
+    static const Pat groove[] = { { {0,2},{3,1},{6,2},{10,1},{12,3} }, { {0,1},{2,2},{6,1},{8,2},{11,1},{14,2} }, { {2,2},{6,1},{8,3},{13,1},{14,2} } };
+    static const Pat garage[] = { { {0,1},{3,2},{7,1},{10,2},{14,1} }, { {0,2},{3,1},{6,1},{10,3},{13,1} }, { {1,1},{3,2},{8,1},{11,2},{14,2} } };
+    static const Pat anthem[] = { { {0,4},{6,2},{8,6},{14,2} }, { {0,6},{8,4},{12,4} }, { {0,3},{4,4},{10,6} } };
+    static const Pat bounce[] = { { {2,1},{6,1},{10,1},{14,1} }, { {0,1},{2,1},{6,1},{8,1},{10,1},{14,1} }, { {2,2},{6,1},{10,2},{12,1},{14,1} } };
+    const Pat* set = style == HookStyle::Garage ? garage : style == HookStyle::Anthem ? anthem : style == HookStyle::Bounce ? bounce : groove;
+    const Pat rhythmA = set[pick (3)];
+    const Pat rhythmB = set[pick (3)];
+
+    const int lo = tr->preset == VoicePreset::WarmSubBass ? 36 : (tr->preset == VoicePreset::SmoothLead ? 67 : 62);
+    const int hi = lo + 15;
+
+    auto chordAt = [&] (int bar) -> ChordSpec
+    {
+        if (auto c = chordAtBeat (bar * 4.0 + 0.01)) return c->chord;
+        return diatonicChord (0, false);
+    };
+    auto nearestChordTone = [&] (int p, const ChordSpec& c)
+    {
+        for (int d = 0; d <= 6; ++d)
+        {
+            if (isPitchInChord (p - d, c) && isPitchInScale (p - d, keyRoot, scaleType) && p - d >= lo) return p - d;
+            if (isPitchInChord (p + d, c) && isPitchInScale (p + d, keyRoot, scaleType) && p + d <= hi) return p + d;
+        }
+        return snapToScale (p);
+    };
+
+    // build a motif as scale-step offsets from a chord-tone anchor
+    auto makeMotif = [&] (const Pat& rh)
+    {
+        std::vector<int> contour;
+        int pos = 0;
+        const bool arch = chance (0.6f);
+        for (size_t k = 0; k < rh.size(); ++k)
+        {
+            if (k > 0)
+            {
+                int step = chance (0.7f) ? 1 : 2;                     // mostly stepwise, some leaps of a third
+                const bool up = arch ? (k < rh.size() / 2 + 1) : chance (0.5f);
+                pos += up ? step : -step;
+                if (chance (0.15f)) pos -= up ? 2 * step : -2 * step; // occasional turn
+            }
+            contour.push_back (juce_clamp_int (pos, -5, 6));
+        }
+        return contour;
+    };
+
+    const auto motifA = makeMotif (rhythmA);
+    const auto motifB = makeMotif (rhythmB);
+    const int anchor0 = nearestChordTone ((lo + hi) / 2, chordAt (0));
+
+    tr->notes.clear();
+    for (int bar = 0; bar < numBars; ++bar)
+    {
+        const int phrasePos = bar % 4;                 // A A' B A''
+        const bool useB = phrasePos == 2;
+        const auto& rh = useB ? rhythmB : rhythmA;
+        const auto& mot = useB ? motifB : motifA;
+        const ChordSpec c = chordAt (bar);
+        const int anchor = nearestChordTone (anchor0 + (useB ? 2 : 0), c);
+        const bool last = bar == numBars - 1 || phrasePos == 3;
+
+        for (size_t k = 0; k < rh.size(); ++k)
+        {
+            const int step = rh[k].first;
+            int p = stepInScale (anchor, mot[k]);
+            const bool strong = step % 4 == 0;
+            if (strong) p = nearestChordTone (p, c);                          // strong beats: chord tones
+            if (last && k == rh.size() - 1)                                   // end of phrase: land on the root
+            {
+                p = anchor;
+                for (int d = 0; d < 12; ++d) { if ((p - d) % 12 == c.root && p - d >= lo) { p -= d; break; } if ((p + d) % 12 == c.root && p + d <= hi) { p += d; break; } }
+            }
+            while (p > hi) p -= 12;
+            while (p < lo) p += 12;
+            if (lockToKey) p = snapToScale (p);
+            const int len = rh[k].second;
+            const int vel = strong ? 104 : (step % 2 == 0 ? 92 : 82);
+            addNote (ti, p, bar * 4.0 + step * 0.25, std::max (0.25, len * 0.25 - 0.03), vel);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Key finding (Krumhansl-Kessler 1982 profiles, correlation over duration-weighted
+// pitch classes of every note in the project).
+// ---------------------------------------------------------------------------
+bool ProjectModel::detectKey()
+{
+    double pc[12] = {};
+    double total = 0.0;
+    for (const auto& t : tracks)
+        for (const auto& n : t.notes) { pc[n.pitch % 12] += n.lengthBeats; total += n.lengthBeats; }
+    if (total <= 0.0) return false;
+    static const double maj[12] = { 6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88 };
+    static const double mi[12]  = { 6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17 };
+    auto corr = [&] (const double* prof, int root)
+    {
+        double mx = 0, my = 0;
+        for (int i = 0; i < 12; ++i) { mx += prof[(i - root + 12) % 12]; my += pc[i]; }
+        mx /= 12; my /= 12;
+        double sxy = 0, sxx = 0, syy = 0;
+        for (int i = 0; i < 12; ++i)
+        {
+            const double a = prof[(i - root + 12) % 12] - mx, b = pc[i] - my;
+            sxy += a * b; sxx += a * a; syy += b * b;
+        }
+        return sxy / std::sqrt (sxx * syy + 1e-12);
+    };
+    double best = -2; int bestRoot = keyRoot; bool bestMinor = true;
+    for (int r = 0; r < 12; ++r)
+    {
+        const double a = corr (maj, r), b = corr (mi, r) + 0.01;   // tiny tie-break towards minor (club music)
+        if (a > best) { best = a; bestRoot = r; bestMinor = false; }
+        if (b > best) { best = b; bestRoot = r; bestMinor = true; }
+    }
+    keyRoot = bestRoot;
+    scaleType = bestMinor ? ScaleType::NaturalMinor : ScaleType::Major;
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Tension per bar. A light version of the tonal tension profile of
+// Navarro-Caceres et al. (Entropy 2020), using their weights: dissonance 0.402,
+// hierarchical tension 0.246, tonal distance 0.202, voice leading 0.193.
+// ---------------------------------------------------------------------------
+std::vector<float> ProjectModel::tensionPerBar() const
+{
+    std::vector<float> out ((size_t) numBars, -1.0f);
+    std::vector<int> prev;
+    for (int bar = 0; bar < numBars; ++bar)
+    {
+        auto slot = chordAtBeat (bar * 4.0 + 0.01);
+        if (! slot) { prev.clear(); continue; }
+        const auto& c = slot->chord;
+        auto iv = chordIntervals (c.quality);
+
+        // dissonance: interval classes present in the chord
+        double dis = 0.0; int pairs = 0;
+        for (size_t a = 0; a < iv.size(); ++a)
+            for (size_t b = a + 1; b < iv.size(); ++b)
+            {
+                int ic = std::abs (iv[b] - iv[a]) % 12; if (ic > 6) ic = 12 - ic;
+                static const double w[7] = { 0.0, 1.0, 0.45, 0.15, 0.1, 0.05, 0.8 };
+                dis += w[ic]; ++pairs;
+            }
+        dis = pairs ? std::min (1.0, dis / pairs * 2.2) : 0.0;
+
+        // hierarchical: harmonic function by scale degree
+        int deg = -1;
+        auto sc = scaleIntervals (scaleType);
+        for (int d = 0; d < (int) sc.size(); ++d) if ((keyRoot + sc[(size_t) d]) % 12 == c.root) deg = d;
+        static const double fn[7] = { 0.0, 0.7, 0.3, 0.5, 0.85, 0.3, 0.6 };
+        const double hier = deg < 0 ? 1.0 : fn[deg % 7];
+
+        // tonal distance: steps round the circle of fifths from the tonic
+        int fifths = ((c.root - keyRoot) * 7 % 12 + 12) % 12; if (fifths > 6) fifths = 12 - fifths;
+        const double dist = fifths / 6.0;
+
+        // voice leading: how far the voices travel from the previous chord
+        auto v = voiceChord (c, slot->inversion, prev, 57);
+        double vl = 0.0;
+        if (! prev.empty())
+        {
+            for (int p : v) { int m = 99; for (int q : prev) m = std::min (m, std::abs (p - q)); vl += m; }
+            vl = std::min (1.0, vl / (v.size() * 3.0));
+        }
+        prev = v;
+        out[(size_t) bar] = (float) juce_clamp_double (0.402 * dis + 0.246 * hier + 0.202 * dist + 0.193 * vl, 0.0, 1.0);
+    }
+    return out;
+}
+
+double ProjectModel::swingBeat (double b) const
+{
+    if (swing <= 0.501) return b;
+    const double eighth = std::floor (b / 0.5) * 0.5, p = b - eighth;     // position inside the 8th
+    const double split = 0.5 * swing;                                     // where the 2nd 16th now starts
+    return eighth + (p < 0.25 ? p / 0.25 * split : split + (p - 0.25) / 0.25 * (0.5 - split));
+}
+
+void ProjectModel::applyGroove()
+{
+    if (swing <= 0.501) return;
+    for (auto& t : tracks)
+        for (auto& n : t.notes)
+        {
+            const double s = swingBeat (n.startBeat), e = swingBeat (n.startBeat + n.lengthBeats);
+            n.startBeat = s;
+            n.lengthBeats = std::max (0.03, e - s);
+        }
 }
 
 int ProjectModel::snapToScale (int p) const
@@ -191,10 +512,10 @@ void ProjectModel::loadDefaultStarter()
     progression.clear();
 
     // 4 default tracks matching the Klimper / TokenWise electronic workflow
-    addTrack ("Chords",   0xffd4ff3a, VoicePreset::WarmEPiano,  true);
-    addTrack ("Melody",   0xff5cc8ff, VoicePreset::Pluck,       false);
-    addTrack ("Bass",     0xff9b8cff, VoicePreset::WarmSubBass, false);
-    addTrack ("Lead",     0xffff6b9a, VoicePreset::SmoothLead,  false);
+    addTrack ("Chords",   0xff7fd8be, VoicePreset::WarmEPiano,  true);
+    addTrack ("Melody",   0xff7fb8e8, VoicePreset::Pluck,       false);
+    addTrack ("Bass",     0xffa99bea, VoicePreset::WarmSubBass, false);
+    addTrack ("Lead",     0xffe58fa8, VoicePreset::SmoothLead,  false);
 
     tracks[0].volume = 0.78f;
     tracks[1].volume = 0.85f;
@@ -368,7 +689,15 @@ void ProjectModel::rebuildChordsTrack()
 
     for (const auto& slot : progression)
     {
-        auto pitches = voiceChord (slot.chord, slot.inversion, prevVoicing, 57);
+        const int centre = voicing == Voicing::High ? 66 : (voicing == Voicing::Low ? 50 : 57);
+        auto pitches = voiceChord (slot.chord, slot.inversion, prevVoicing, centre);
+        auto voiced = pitches;                    // what the next chord leads from
+        if (voicing == Voicing::Wide && pitches.size() >= 3)
+        {
+            std::sort (pitches.begin(), pitches.end());
+            pitches[pitches.size() - 2] -= 12;    // drop-2: open, pad-like spread
+            std::sort (pitches.begin(), pitches.end());
+        }
         auto hit = [&] (int p, double s, double l, int v)
         {
             if (s >= slot.lengthBeats - 1e-6) return;
@@ -405,8 +734,9 @@ void ProjectModel::rebuildChordsTrack()
                 all (0.0, std::max (0.25, slot.lengthBeats - 0.125), 84);
                 break;
         }
-        prevVoicing = pitches;
+        prevVoicing = voiced;
     }
+    if (bassFollow && bassStyle >= 0) generateBass ((BassStyle) bassStyle);
 }
 
 int ProjectModel::addNote (int trackIndex, int pitch, double startBeat, double lengthBeats, int velocity)

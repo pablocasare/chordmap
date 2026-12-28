@@ -163,6 +163,58 @@ int main()
         for (int p = 40; p < 90; ++p) if (! tw::isPitchInScale (m.snapToScale (p), 9, tw::ScaleType::NaturalMinor)) inKey = false;
         check (inKey, "Lock to key snaps every pitch into A minor");
         check (m.stepInScale (69, 1) == 71 && m.stepInScale (69, -1) == 67, "Up/Down steps through the scale (A->B, A->G)");
+
+        // 1.2 premium tools
+        bool allDiatonic = true;
+        for (uint32_t seed = 1; seed < 40; ++seed)
+        {
+            m.randomProgression (seed);
+            if ((int) m.progression.size() != m.numBars) allDiatonic = false;
+            for (const auto& c : m.progression)
+                if (! tw::isPitchInScale (60 + c.chord.root, m.keyRoot, m.scaleType)) allDiatonic = false;
+            if (m.progression.back().chord == m.diatonicChord (0)) allDiatonic = false;   // last bar pulls back home
+        }
+        check (allDiatonic, "Surprise progressions: every bar filled, roots in key, last bar not the tonic");
+
+        m.applyProgressionIdea (0);
+        m.activeTrackIndex = 1;
+        m.generateHook (tw::HookStyle::Groove, 7);
+        const auto& hook = m.tracks[1].notes;
+        bool hookOk = hook.size() >= 12;
+        int strongChordTones = 0, strong = 0;
+        for (const auto& n : hook)
+        {
+            if (! tw::isPitchInScale (n.pitch, m.keyRoot, m.scaleType)) hookOk = false;
+            if (std::fmod (n.startBeat, 1.0) < 1e-6)
+            {
+                ++strong;
+                if (auto c = m.chordAtBeat (n.startBeat + 0.01); c && tw::isPitchInChord (n.pitch, c->chord)) ++strongChordTones;
+            }
+        }
+        check (hookOk, "Hook: enough notes, all in key");
+        check (strong > 0 && strongChordTones * 10 >= strong * 9, "Hook: notes on the beat are chord tones");
+        check (tw::isPitchChordRoot (hook.back().pitch, m.chordAtBeat (hook.back().startBeat + 0.01)->chord), "Hook ends on the chord root");
+
+        tw::ProjectModel k;
+        k.keyRoot = 0; k.scaleType = tw::ScaleType::Major;
+        const int degs[4] = { 0, 3, 4, 0 };   // I IV V I: unambiguous C major
+        for (int b = 0; b < 4; ++b) k.setChordAtBar (b, k.diatonicChord (degs[b], false));
+        k.generateHook (tw::HookStyle::Anthem, 3);
+        k.keyRoot = 4;   // pretend we don't know
+        check (k.detectKey() && k.keyRoot == 0 && k.scaleType == tw::ScaleType::Major, "Key detection finds C major from C-major material");
+
+        m.progression.clear();
+        m.setChordAtBar (0, m.diatonicChord (0, false));
+        m.setChordAtBar (1, { (m.keyRoot + 7) % 12, tw::ChordQuality::Dom7 });
+        auto ten = m.tensionPerBar();
+        check (ten[0] >= 0.0f && ten[1] > ten[0] + 0.2f, "Tension: dominant 7th is much tenser than the tonic");
+
+        m.swing = 0.58;
+        check (std::abs (m.swingBeat (0.25) - 0.29) < 1e-9 && std::abs (m.swingBeat (0.5) - 0.5) < 1e-9 && m.swingBeat (0.0) == 0.0,
+               "Swing 58% moves the off-16th from 0.25 to 0.29 beats, keeps 8ths on the grid");
+
+        m.recolorChords (tw::ChordColor::Simple);
+        check (m.progression[0].chord.quality == tw::ChordQuality::Minor, "Color: Simple turns Am9 into Am");
     }
 
     std::printf ("\nUnit tests finished with %d failure(s).\n", gFailures);

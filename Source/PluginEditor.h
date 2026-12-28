@@ -11,8 +11,7 @@
 class PillButton : public juce::Component
 {
 public:
-    enum class Icon { None, Play, Stop, Undo, Redo, Gear, Close, Left, Right, Spark };
-
+    enum class Icon { None, Play, Stop, Undo, Redo, Gear, Close, Left, Right, Spark, Dice };
     PillButton (const twui::Fonts& f, juce::String text = {}, Icon icon = Icon::None) : fonts (f), label (std::move (text)), icon (icon)
     {
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
@@ -119,6 +118,7 @@ public:
 
     std::function<void (int bar, const tw::ChordSpec&)> onUseChord;
     std::function<void (int idea)> onUseIdea;
+    std::function<void()> onSurprise;
     std::function<void()> onClose;
 
 private:
@@ -137,7 +137,10 @@ private:
     juce::Rectangle<int> rowRect (int i) const;
     juce::Rectangle<int> useRect (int i) const;
     juce::Rectangle<int> ideaRect (int i) const;
+    juce::Rectangle<int> surpriseRect() const;
+    bool hoverSurprise = false;
     int ideasTop() const;
+    int visibleRows() const;
 };
 
 class ChordMapEditor : public juce::AudioProcessorEditor,
@@ -179,7 +182,14 @@ private:
     // tool row (changes with the active track)
     juce::OwnedArray<PillButton> styleBtns;   // chord rhythms
     juce::OwnedArray<PillButton> bassBtns;    // bass generators
-    PillButton lockBtn;
+    PillButton lockBtn, swingBtn, voicingBtn, colorBtn, hookBtn, newTakeBtn, followBtn;
+    int hookStyle = 0;
+    uint32_t hookSeed = 1;
+    void showSwingMenu();
+    void showVoicingMenu();
+    void showColorMenu();
+    void showHookMenu();
+    void writeHook (int style, bool newSeed);
 
     TrackTabs tabs;
     PianoRollComponent pianoRoll;

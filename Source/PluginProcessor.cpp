@@ -80,6 +80,7 @@ void ChordMapProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         const juce::ScopedLock sl (modelLock);
         snap = model;
     }
+    snap.applyGroove();   // swing is applied on the fly; the stored notes stay on the grid
 
     // Handle incoming live MIDI keyboard notes for preview
     for (const auto meta : midiMessages)
@@ -239,6 +240,7 @@ void ChordMapProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 bool ChordMapProcessor::exportTrackMidi (int trackIndex, const juce::File& targetFile) const
 {
     auto snap = getModelSnapshot();
+    snap.applyGroove();          // exported MIDI carries the swing you hear
     targetFile.deleteFile();
     if (trackIndex < 0)
         return tw::writeAllTracksToMidiFile (snap, targetFile.getFullPathName().toStdString());
@@ -273,6 +275,10 @@ void ChordMapProcessor::getStateInformation (juce::MemoryBlock& destData)
     root.setProperty ("activeTrackIndex", snap.activeTrackIndex, nullptr);
     root.setProperty ("chordStyle", (int) snap.chordStyle, nullptr);
     root.setProperty ("lockToKey", snap.lockToKey, nullptr);
+    root.setProperty ("voicing", (int) snap.voicing, nullptr);
+    root.setProperty ("swing", snap.swing, nullptr);
+    root.setProperty ("bassStyle", snap.bassStyle, nullptr);
+    root.setProperty ("bassFollow", snap.bassFollow, nullptr);
 
     juce::ValueTree progNode ("Progression");
     for (const auto& c : snap.progression)
@@ -335,6 +341,10 @@ void ChordMapProcessor::setStateInformation (const void* data, int sizeInBytes)
         m.masterVolume = (float) root.getProperty ("masterVolume", 0.85f);
         m.chordStyle = static_cast<tw::ChordStyle> ((int) root.getProperty ("chordStyle", 0));
         m.lockToKey = (bool) root.getProperty ("lockToKey", true);
+        m.voicing = static_cast<tw::Voicing> ((int) root.getProperty ("voicing", 0));
+        m.swing = (double) root.getProperty ("swing", 0.5);
+        m.bassStyle = (int) root.getProperty ("bassStyle", -1);
+        m.bassFollow = (bool) root.getProperty ("bassFollow", false);
 
         m.progression.clear();
         auto progNode = root.getChildWithName ("Progression");

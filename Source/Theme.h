@@ -8,38 +8,39 @@ namespace twui
 
 namespace col
 {
-    inline const juce::Colour bg          { 0xff0f1013 };
-    inline const juce::Colour bgDeep      { 0xff0a0b0d };
-    inline const juce::Colour panel       { 0xff15171b };
-    inline const juce::Colour panelAlt    { 0xff1a1d22 };
-    inline const juce::Colour card        { 0xff1f2228 };
-    inline const juce::Colour cardHover   { 0xff292d35 };
-    inline const juce::Colour border      { 0xff2a2e36 };
-    inline const juce::Colour borderHi    { 0xff3d434e };
+    inline const juce::Colour bg          { 0xff141518 };
+    inline const juce::Colour bgDeep      { 0xff0e0f11 };
+    inline const juce::Colour panel       { 0xff1a1b1f };
+    inline const juce::Colour panelAlt    { 0xff1f2125 };
+    inline const juce::Colour card        { 0xff222428 };
+    inline const juce::Colour cardHover   { 0xff2a2c31 };
+    inline const juce::Colour border      { 0xff2e3035 };
+    inline const juce::Colour borderHi    { 0xff3c3f45 };
 
-    inline const juce::Colour teal        { 0xffd4ff3a };
-    inline const juce::Colour tealDeep    { 0xff2c3510 };
-    inline const juce::Colour purple      { 0xff9b8cff };
-    inline const juce::Colour magenta     { 0xff9b8cff };
+    inline const juce::Colour teal        { 0xff7fd8be };
+    inline const juce::Colour tealDeep    { 0xff1d3a32 };
+    inline const juce::Colour purple      { 0xffa99bea };
+    inline const juce::Colour magenta     { 0xffa99bea };
     inline const juce::Colour purpleDeep  { 0xff27224a };
-    inline const juce::Colour amber       { 0xffffb547 };
+    inline const juce::Colour amber       { 0xffe0b36a };
     inline const juce::Colour slate       { 0xff8a93a3 };
-    inline const juce::Colour sky         { 0xff5cc8ff };
-    inline const juce::Colour pink        { 0xffff6b9a };
+    inline const juce::Colour sky         { 0xff7fb8e8 };
+    inline const juce::Colour pink        { 0xffe58fa8 };
 
-    inline const juce::Colour ink         { 0xfff1f2f4 };
-    inline const juce::Colour sub         { 0xff9aa1ad };
-    inline const juce::Colour dim         { 0xff666d79 };
+    inline const juce::Colour ink         { 0xffe9e7e2 };
+    inline const juce::Colour sub         { 0xff9b9da3 };
+    inline const juce::Colour dim         { 0xff686b72 };
     inline const juce::Colour faint       { 0xff353a44 };
 
-    inline const juce::Colour laneScale   { 0xff1b1e24 };
-    inline const juce::Colour laneOut     { 0xff111316 };
-    inline const juce::Colour gridLine    { 0xff1c1f24 };
-    inline const juce::Colour gridBeat    { 0xff262a31 };
-    inline const juce::Colour gridBar     { 0xff3a3f49 };
-    inline const juce::Colour playhead    { 0xfff1f2f4 };
+    inline const juce::Colour laneScale   { 0xff1c1d21 };
+    inline const juce::Colour laneOut     { 0xff151619 };
+    inline const juce::Colour gridLine    { 0xff1f2024 };
+    inline const juce::Colour gridBeat    { 0xff27292d };
+    inline const juce::Colour gridBar     { 0xff393b41 };
+    inline const juce::Colour playhead    { 0xffeae6dc };
 
-    inline const juce::Colour onAccent    { 0xff111307 };   // text on the lime accent
+    inline const juce::Colour ivory       { 0xffeae6dc };   // primary buttons
+    inline const juce::Colour onAccent    { 0xff151515 };   // text on the lime accent
 
     inline juce::Colour forCategory (tw::ChordCategory cat)
     {

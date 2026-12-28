@@ -300,8 +300,9 @@ void PianoRollComponent::paint (juce::Graphics& g)
         g.drawVerticalLine (KeyColW - 1, 0.0f, (float) getHeight());
 
         g.setColour (twui::col::dim);
-        g.setFont (fonts.caps (9.0f));
-        g.drawText ("CHORDS", corner.withTrimmedTop (18.0f), juce::Justification::centred);
+        g.setFont (fonts.caps (8.5f));
+        g.drawText ("CHORDS", juce::Rectangle<float> (0.0f, 18.0f, (float) KeyColW, 32.0f), juce::Justification::centred);
+        g.drawText ("TENSION", juce::Rectangle<float> (0.0f, 56.0f, (float) KeyColW, 20.0f), juce::Justification::centred);
     }
 
     // -----------------------------------------------------------------
@@ -392,6 +393,61 @@ void PianoRollComponent::paint (juce::Graphics& g)
                 g.setColour (catCol.brighter (0.3f));
                 g.setFont (fonts.mon (9.0f));
                 g.drawText (invTxt, r.withTrimmedRight (8.0f), juce::Justification::centredRight);
+            }
+        }
+
+        // Tension curve (how tense each chord feels against the key)
+        {
+            const float ty = 56.0f, th = 20.0f;
+            auto ten = cachedModel.tensionPerBar();
+            juce::Path line, area;
+            bool started = false;
+            float lastX = 0.0f;
+            std::vector<juce::Point<float>> pts;
+            for (int bar = 0; bar < (int) ten.size(); ++bar)
+            {
+                if (ten[(size_t) bar] < 0.0f) continue;
+                const float x = beatToX (bar * 4.0 + 2.0);
+                const float v = juce::jlimit (0.0f, 1.0f, (ten[(size_t) bar] - 0.08f) / 0.55f);   // stretch the musical range
+                const float y = ty + th - 2.0f - v * (th - 4.0f);
+                pts.push_back ({ x, y });
+            }
+            if (! pts.empty())
+            {
+                for (size_t k = 0; k < pts.size(); ++k)
+                {
+                    auto p = pts[k];
+                    if (! started) { line.startNewSubPath (p); area.startNewSubPath (p.x, ty + th); area.lineTo (p); started = true; }
+                    else
+                    {
+                        auto q = pts[k - 1];
+                        const float mx = (q.x + p.x) * 0.5f;
+                        line.cubicTo (mx, q.y, mx, p.y, p.x, p.y);
+                        area.cubicTo (mx, q.y, mx, p.y, p.x, p.y);
+                    }
+                    lastX = p.x;
+                }
+                area.lineTo (lastX, ty + th);
+                area.closeSubPath();
+                juce::ColourGradient fillG (twui::col::amber.withAlpha (0.22f), 0.0f, ty, twui::col::teal.withAlpha (0.02f), 0.0f, ty + th, false);
+                g.setGradientFill (fillG);
+                g.fillPath (area);
+                juce::ColourGradient lineG (twui::col::amber, 0.0f, ty, twui::col::teal, 0.0f, ty + th, false);
+                g.setGradientFill (lineG);
+                g.strokePath (line, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                for (auto p : pts)
+                {
+                    g.setColour (twui::col::panel);
+                    g.fillEllipse (p.x - 3.0f, p.y - 3.0f, 6.0f, 6.0f);
+                    g.setColour (twui::col::ink.withAlpha (0.85f));
+                    g.drawEllipse (p.x - 3.0f, p.y - 3.0f, 6.0f, 6.0f, 1.2f);
+                }
+            }
+            else
+            {
+                g.setColour (twui::col::dim.withAlpha (0.7f));
+                g.setFont (fonts.med (10.5f));
+                g.drawText ("Tension curve appears when you add chords", juce::Rectangle<float> (cb.getX() + 8.0f, ty, 300.0f, th), juce::Justification::centredLeft);
             }
         }
 
