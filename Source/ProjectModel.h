@@ -49,10 +49,24 @@ struct Track
     std::vector<MidiNote> notes;
 };
 
+// How the Chords track plays the chord row
+enum class ChordStyle : int { Hold = 0, Stabs, Pump, TwoStep, Arp, Count };
+const char* chordStyleName (ChordStyle s);
+
+// One-click bass lines generated from the chord row
+enum class BassStyle : int { Root = 0, Offbeat, Rolling, Octave, Count };
+const char* bassStyleName (BassStyle s);
+
+// Starter progressions (scale degrees, work in any key)
+int numProgressionIdeas();
+const char* progressionIdeaName (int idx);
+
 struct ProjectModel
 {
-    int keyRoot = 0; // C
-    ScaleType scaleType = ScaleType::Lydian;
+    int keyRoot = 9; // A
+    ScaleType scaleType = ScaleType::NaturalMinor;
+    ChordStyle chordStyle = ChordStyle::Hold;
+    bool lockToKey = true;
     double bpm = 124.0;
     int numBars = 4; // 4 or 8
     double quantizeBeats = 0.25; // 1/16th default
@@ -68,8 +82,18 @@ struct ProjectModel
 
     ProjectModel();
 
-    void loadDefaultStarter();
+    void loadBlank();            // what a new instance opens with
+    void loadDefaultStarter();   // the Demo button
     void clearProject();
+
+    // premium helpers
+    ChordSpec diatonicChord (int degree, bool rich = true) const;   // degree 0..6 in the current key
+    void applyProgressionIdea (int idx);
+    void generateBass (BassStyle style);
+    int bassTrackIndex() const;
+    int chordTrackIndex() const;
+    int snapToScale (int midiPitch) const;                // nearest in-key pitch
+    int stepInScale (int midiPitch, int steps) const;     // move by scale steps
 
     double totalBeats() const noexcept { return (double) numBars * 4.0; }
     void setNumBars (int bars);

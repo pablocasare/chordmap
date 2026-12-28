@@ -68,7 +68,6 @@ set(CHORDMAP_PLUGIN_SOURCES
     ${CHORDMAP_CORE_SOURCES}
     Source/PluginProcessor.cpp
     Source/PianoRollComponent.cpp
-    Source/ChordBubblePalette.cpp
     Source/PluginEditor.cpp
 )
 

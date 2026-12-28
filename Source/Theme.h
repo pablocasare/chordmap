@@ -8,36 +8,38 @@ namespace twui
 
 namespace col
 {
-    inline const juce::Colour bg          { 0xff0b1020 };
-    inline const juce::Colour bgDeep      { 0xff080c18 };
-    inline const juce::Colour panel       { 0xff11192e };
-    inline const juce::Colour panelAlt    { 0xff15203b };
-    inline const juce::Colour card        { 0xff1b2645 };
-    inline const juce::Colour cardHover   { 0xff233158 };
-    inline const juce::Colour border      { 0xff26355c };
-    inline const juce::Colour borderHi    { 0xff3b4f82 };
+    inline const juce::Colour bg          { 0xff0f1013 };
+    inline const juce::Colour bgDeep      { 0xff0a0b0d };
+    inline const juce::Colour panel       { 0xff15171b };
+    inline const juce::Colour panelAlt    { 0xff1a1d22 };
+    inline const juce::Colour card        { 0xff1f2228 };
+    inline const juce::Colour cardHover   { 0xff292d35 };
+    inline const juce::Colour border      { 0xff2a2e36 };
+    inline const juce::Colour borderHi    { 0xff3d434e };
 
-    inline const juce::Colour teal        { 0xff2dd4bf };
-    inline const juce::Colour tealDeep    { 0xff134e4a };
-    inline const juce::Colour purple      { 0xffa78bfa };
-    inline const juce::Colour magenta     { 0xffc084fc };
-    inline const juce::Colour purpleDeep  { 0xff3b1d6e };
-    inline const juce::Colour amber       { 0xfff59e0b };
-    inline const juce::Colour slate       { 0xff94a3b8 };
-    inline const juce::Colour sky         { 0xff38bdf8 };
-    inline const juce::Colour pink        { 0xfff472b6 };
+    inline const juce::Colour teal        { 0xffd4ff3a };
+    inline const juce::Colour tealDeep    { 0xff2c3510 };
+    inline const juce::Colour purple      { 0xff9b8cff };
+    inline const juce::Colour magenta     { 0xff9b8cff };
+    inline const juce::Colour purpleDeep  { 0xff27224a };
+    inline const juce::Colour amber       { 0xffffb547 };
+    inline const juce::Colour slate       { 0xff8a93a3 };
+    inline const juce::Colour sky         { 0xff5cc8ff };
+    inline const juce::Colour pink        { 0xffff6b9a };
 
-    inline const juce::Colour ink         { 0xffe2e8f0 };
-    inline const juce::Colour sub         { 0xff94a3b8 };
-    inline const juce::Colour dim         { 0xff64748b };
-    inline const juce::Colour faint       { 0xff334155 };
+    inline const juce::Colour ink         { 0xfff1f2f4 };
+    inline const juce::Colour sub         { 0xff9aa1ad };
+    inline const juce::Colour dim         { 0xff666d79 };
+    inline const juce::Colour faint       { 0xff353a44 };
 
-    inline const juce::Colour laneScale   { 0xff111a33 };
-    inline const juce::Colour laneOut     { 0xff090e1c };
-    inline const juce::Colour gridLine    { 0xff1a2545 };
-    inline const juce::Colour gridBeat    { 0xff233157 };
-    inline const juce::Colour gridBar     { 0xff354878 };
-    inline const juce::Colour playhead    { 0xff38bdf8 };
+    inline const juce::Colour laneScale   { 0xff1b1e24 };
+    inline const juce::Colour laneOut     { 0xff111316 };
+    inline const juce::Colour gridLine    { 0xff1c1f24 };
+    inline const juce::Colour gridBeat    { 0xff262a31 };
+    inline const juce::Colour gridBar     { 0xff3a3f49 };
+    inline const juce::Colour playhead    { 0xfff1f2f4 };
+
+    inline const juce::Colour onAccent    { 0xff111307 };   // text on the lime accent
 
     inline juce::Colour forCategory (tw::ChordCategory cat)
     {
@@ -126,13 +128,11 @@ public:
         if (style == juce::Slider::LinearBar)
         {
             auto r = juce::Rectangle<float> ((float) x + 0.5f, (float) y + 0.5f, (float) width - 1.0f, (float) height - 1.0f);
+            juce::ignoreUnused (sliderPos);
             g.setColour (slider.isMouseOverOrDragging() ? col::cardHover : col::card);
-            g.fillRoundedRectangle (r, 6.0f);
-            float fillW = std::clamp (sliderPos - (float) x, 0.0f, r.getWidth());
-            g.setColour (col::teal.withAlpha (0.16f));
-            g.fillRoundedRectangle (r.getX(), r.getY(), fillW, r.getHeight(), 6.0f);
+            g.fillRoundedRectangle (r, 8.0f);
             g.setColour (col::border);
-            g.drawRoundedRectangle (r, 6.0f, 1.0f);
+            g.drawRoundedRectangle (r, 8.0f, 1.0f);
             return;
         }
         float cy = (float) y + (float) height * 0.5f;
@@ -147,6 +147,17 @@ public:
 
         g.setColour (col::ink);
         g.fillEllipse (sliderPos - 5.0f, cy - 5.0f, 10.0f, 10.0f);
+    }
+
+    juce::Label* createSliderTextBox (juce::Slider& s) override
+    {
+        auto* l = LookAndFeel_V4::createSliderTextBox (s);
+        l->setFont (fonts.bld (13.0f));
+        l->setColour (juce::Label::textColourId, col::ink);
+        l->setColour (juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+        l->setColour (juce::Label::outlineColourId, juce::Colours::transparentBlack);
+        l->setJustificationType (juce::Justification::centred);
+        return l;
     }
 
 private:

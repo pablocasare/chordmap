@@ -271,6 +271,8 @@ void ChordMapProcessor::getStateInformation (juce::MemoryBlock& destData)
     root.setProperty ("builtInSound", snap.builtInSound, nullptr);
     root.setProperty ("masterVolume", snap.masterVolume, nullptr);
     root.setProperty ("activeTrackIndex", snap.activeTrackIndex, nullptr);
+    root.setProperty ("chordStyle", (int) snap.chordStyle, nullptr);
+    root.setProperty ("lockToKey", snap.lockToKey, nullptr);
 
     juce::ValueTree progNode ("Progression");
     for (const auto& c : snap.progression)
@@ -331,6 +333,8 @@ void ChordMapProcessor::setStateInformation (const void* data, int sizeInBytes)
         m.syncToHost = (bool) root.getProperty ("syncToHost", true);
         m.builtInSound = (bool) root.getProperty ("builtInSound", true);
         m.masterVolume = (float) root.getProperty ("masterVolume", 0.85f);
+        m.chordStyle = static_cast<tw::ChordStyle> ((int) root.getProperty ("chordStyle", 0));
+        m.lockToKey = (bool) root.getProperty ("lockToKey", true);
 
         m.progression.clear();
         auto progNode = root.getChildWithName ("Progression");

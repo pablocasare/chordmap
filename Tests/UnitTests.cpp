@@ -34,7 +34,7 @@ int main()
 
     // 2. Chord Matching Algorithm & Bubble Sizing on C Lydian 3-note ostinato
     {
-        tw::ProjectModel model; // Default starter is C Lydian with G4/B4/D5/E4 ostinato
+        tw::ProjectModel model; model.loadDefaultStarter(); // Demo is C Lydian with G4/B4/D5/E4 ostinato
         auto notes = model.collectNotesForMatching (1, {});
         check (! notes.empty(), "Starter Ostinato has notes for matching");
 
@@ -64,7 +64,7 @@ int main()
 
     // 3. Smooth Voice-Leading
     {
-        tw::ProjectModel model;
+        tw::ProjectModel model; model.loadDefaultStarter();
         const auto& chordTr = model.tracks[0];
         check (chordTr.isChordTrack && chordTr.notes.size() >= 12, "Chords track auto-populated from progression");
 
@@ -93,7 +93,7 @@ int main()
 
     // 4. Standard MIDI File (.mid) Export Validity
     {
-        tw::ProjectModel model;
+        tw::ProjectModel model; model.loadDefaultStarter();
         auto single = tw::buildMidiBytes (model, 1);
         check (single.size() > 40, "Single-track MIDI has valid size");
         check (single[0] == 'M' && single[1] == 'T' && single[2] == 'h' && single[3] == 'd', "SMF header MThd present");
@@ -129,6 +129,40 @@ int main()
         }
         std::printf ("  AudioEngine chord+bass peak: %.3f\n", peak);
         check (finite && peak > 0.05f && peak < 0.95f, "AudioEngine renders clean warm non-clipping stereo audio");
+    }
+
+    // 1.1: blank start, starter progressions, bass generator, lock to key, chord rhythms
+    {
+        tw::ProjectModel m;
+        bool emptyNotes = true;
+        for (const auto& t : m.tracks) if (! t.notes.empty()) emptyNotes = false;
+        check (m.tracks.size() == 3 && m.progression.empty() && emptyNotes, "New project starts blank (Chords, Melody, Bass)");
+        check (m.keyRoot == 9 && m.scaleType == tw::ScaleType::NaturalMinor, "New project is A minor");
+
+        auto i = m.diatonicChord (0, false), vi = m.diatonicChord (5, false), v7 = m.diatonicChord (6, false);
+        check (i.root == 9 && i.quality == tw::ChordQuality::Minor, "Degree i in A minor is Am");
+        check (vi.root == 5 && vi.quality == tw::ChordQuality::Major, "Degree VI in A minor is F");
+        check (v7.root == 7 && v7.quality == tw::ChordQuality::Major, "Degree VII in A minor is G");
+
+        m.applyProgressionIdea (0);
+        check (m.progression.size() == 4, "Starter progression fills 4 bars");
+        check (! m.tracks[(size_t) m.chordTrackIndex()].notes.empty(), "Chords track gets notes from the progression");
+
+        const size_t holdCount = m.tracks[(size_t) m.chordTrackIndex()].notes.size();
+        m.chordStyle = tw::ChordStyle::Stabs; m.rebuildChordsTrack();
+        check (m.tracks[(size_t) m.chordTrackIndex()].notes.size() == holdCount * 4, "Stabs = 4 offbeat hits per bar");
+
+        m.generateBass (tw::BassStyle::Offbeat);
+        const auto& bass = m.tracks[(size_t) m.bassTrackIndex()].notes;
+        bool offbeats = bass.size() == 16;
+        for (const auto& n : bass) if (std::abs (std::fmod (n.startBeat, 1.0) - 0.5) > 1e-6 || n.pitch < 31 || n.pitch > 43) offbeats = false;
+        check (offbeats, "Offbeat bass: 4 per bar on the 'and', low register");
+        check (bass.front().pitch % 12 == 9, "Bass starts on the root of bar 1 (A)");
+
+        bool inKey = true;
+        for (int p = 40; p < 90; ++p) if (! tw::isPitchInScale (m.snapToScale (p), 9, tw::ScaleType::NaturalMinor)) inKey = false;
+        check (inKey, "Lock to key snaps every pitch into A minor");
+        check (m.stepInScale (69, 1) == 71 && m.stepInScale (69, -1) == 67, "Up/Down steps through the scale (A->B, A->G)");
     }
 
     std::printf ("\nUnit tests finished with %d failure(s).\n", gFailures);

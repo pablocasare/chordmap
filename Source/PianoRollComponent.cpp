@@ -112,7 +112,19 @@ void PianoRollComponent::moveSelected (int semitones)
     if (selectedNoteIds.empty()) return;
     pushUndo();
     auto ids = selectedNoteIds;
-    proc.modifyModel ([&] (tw::ProjectModel& m) { m.transposeNotes (m.activeTrackIndex, ids, semitones); });
+    const bool octave = std::abs (semitones) == 12;
+    proc.modifyModel ([&] (tw::ProjectModel& m)
+    {
+        if (m.lockToKey && ! octave)
+        {
+            if (auto* tr = m.activeTrack())
+                for (auto& n : tr->notes)
+                    if (std::find (ids.begin(), ids.end(), n.id) != ids.end())
+                        n.pitch = m.stepInScale (n.pitch, semitones);
+        }
+        else
+            m.transposeNotes (m.activeTrackIndex, ids, semitones);
+    });
     syncFromProcessor();
     if (const auto* tr = cachedModel.activeTrack())
         for (const auto& n : tr->notes)
@@ -135,6 +147,12 @@ void PianoRollComponent::eraseAt (juce::Point<float> pt)
 
 bool PianoRollComponent::keyPressed (const juce::KeyPress& key)
 {
+    if (const auto* at = cachedModel.activeTrack(); at != nullptr && at->isChordTrack)
+    {
+        const auto m = key.getModifiers();
+        if (! (m.isCommandDown() && (key.getKeyCode() == 'Z' || key.getKeyCode() == 'z' || key.getKeyCode() == 'Y' || key.getKeyCode() == 'y')))
+            return false;
+    }
     const auto mods = key.getModifiers();
     const int code = key.getKeyCode();
     if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) { deleteSelected(); return true; }
@@ -340,9 +358,9 @@ void PianoRollComponent::paint (juce::Graphics& g)
             bool isDrop = (slotBar == dropHighlightBar);
             bool isHov  = (slotBar == hoverBar);
 
-            juce::ColourGradient cg (catCol.withAlpha (isDrop ? 0.55f : (isHov ? 0.42f : 0.30f)),
+            juce::ColourGradient cg (catCol.withAlpha (isDrop ? 0.45f : (isHov ? 0.30f : 0.20f)),
                                      r.getX(), r.getY(),
-                                     catCol.withAlpha (0.14f),
+                                     catCol.withAlpha (0.08f),
                                      r.getX(), r.getBottom(), false);
             g.setGradientFill (cg);
             g.fillRoundedRectangle (r, 6.0f);
@@ -412,11 +430,11 @@ void PianoRollComponent::paint (juce::Graphics& g)
                     auto cCol = twui::col::forCategory (tw::chordCategory (barChord->chord.quality));
                     if (tw::isPitchChordRoot (p, barChord->chord))
                     {
-                        laneCol = laneCol.interpolatedWith (cCol, 0.25f);
+                        laneCol = laneCol.interpolatedWith (cCol, 0.14f);
                     }
                     else if (tw::isPitchInChord (p, barChord->chord))
                     {
-                        laneCol = laneCol.interpolatedWith (cCol, 0.12f);
+                        laneCol = laneCol.interpolatedWith (cCol, 0.06f);
                     }
                 }
 
@@ -520,8 +538,25 @@ void PianoRollComponent::paint (juce::Graphics& g)
             g.drawRect (mr, 1.0f);
         }
 
+        // Chords track: explain where chords come from
+        if (const auto* tr = cachedModel.activeTrack(); tr != nullptr && tr->isChordTrack)
+        {
+            auto msg = gb.withSizeKeepingCentre (std::min (gb.getWidth() - 40.0f, 480.0f), 64.0f);
+            if (! tr->notes.empty()) msg = msg.withY (gb.getBottom() - 64.0f - 14.0f);
+            g.setColour (twui::col::bgDeep.withAlpha (0.88f));
+            g.fillRoundedRectangle (msg, 10.0f);
+            g.setColour (twui::col::teal.withAlpha (0.5f));
+            g.drawRoundedRectangle (msg, 10.0f, 1.0f);
+            g.setColour (twui::col::ink);
+            g.setFont (fonts.bld (15.0f));
+            g.drawText (tr->notes.empty() ? "Add chords in the row above" : "These notes follow the chord row above",
+                        msg.withTrimmedBottom (24.0f).translated (0, 4), juce::Justification::centred);
+            g.setColour (twui::col::sub);
+            g.setFont (fonts.med (11.5f));
+            g.drawText ("Click a + slot, or press Suggest. Pick a rhythm with Hold / Stabs / Pump.", msg.withTrimmedTop (34.0f), juce::Justification::centred);
+        }
         // Empty track: say what to do
-        if (const auto* tr = cachedModel.activeTrack(); tr != nullptr && tr->notes.empty() && dragMode == DragMode::None)
+        else if (const auto* tr2 = cachedModel.activeTrack(); tr2 != nullptr && tr2->notes.empty() && dragMode == DragMode::None)
         {
             auto msg = gb.withSizeKeepingCentre (std::min (gb.getWidth() - 40.0f, 460.0f), 64.0f);
             g.setColour (twui::col::bgDeep.withAlpha (0.82f));
@@ -533,10 +568,12 @@ void PianoRollComponent::paint (juce::Graphics& g)
             g.drawText ("Click anywhere in the grid to draw a note", msg.withTrimmedBottom (24.0f).translated (0, 4), juce::Justification::centred);
             g.setColour (twui::col::sub);
             g.setFont (fonts.med (11.5f));
-            g.drawText ("Highlighted rows are in your key", msg.withTrimmedTop (34.0f), juce::Justification::centred);
+            g.drawText (cachedModel.lockToKey ? "Lock to key is on: every note lands in your key"
+                                              : "Lighter rows are in your key", msg.withTrimmedTop (34.0f), juce::Justification::centred);
         }
 
-        // Always-visible controls hint (FL Studio style)
+        // Always-visible controls hint (FL Studio style) - not on the chords track, which isn't drawn by hand
+        if (const auto* ht = cachedModel.activeTrack(); ht == nullptr || ! ht->isChordTrack)
         {
            #if JUCE_MAC
             const juce::String mod = "Cmd";
@@ -562,7 +599,7 @@ void PianoRollComponent::paint (juce::Graphics& g)
             add ("Right-click", "delete");
             add ("Shift-drag", "select");
             add ("Del", "delete selected");
-            add ("Up/Down", "pitch");
+            add ("Up/Down", cachedModel.lockToKey ? "step in key" : "pitch");
             add (mod + "+Z", "undo");
             as.draw (g, hb.reduced (10.0f, 0.0f));
         }
@@ -611,7 +648,7 @@ void PianoRollComponent::paint (juce::Graphics& g)
 
             if (isBlack)
             {
-                g.setColour (juce::Colour (0xff070a14));
+                g.setColour (juce::Colour (0xff08090b));
                 g.fillRoundedRectangle (2.0f, y + 2.0f, (float) KeyColW - 18.0f, RowH - 4.0f, 2.5f);
             }
 
@@ -716,6 +753,7 @@ void PianoRollComponent::mouseDown (const juce::MouseEvent& e)
     if (! gridBounds().contains (pt)) return;
     grabKeyboardFocus();
     if (hintBarBounds().contains (pt)) return;
+    if (const auto* at = cachedModel.activeTrack(); at != nullptr && at->isChordTrack) return;   // chords come from the chord row
 
     // Right-click: delete (drag to sweep-delete), like FL Studio.
     // Ctrl/Cmd + right-click opens the menu (transpose, select all, find chords).
@@ -780,6 +818,7 @@ void PianoRollComponent::mouseDown (const juce::MouseEvent& e)
     // Empty grid cell -> draw new quantized note!
     pushUndo();
     int pitch = yToPitch (pt.y);
+    if (cachedModel.lockToKey) pitch = cachedModel.snapToScale (pitch);
     double startB = snapBeat (xToBeat (pt.x));
     double lenB = std::max (0.25, cachedModel.quantizeBeats);
     int newId = -1;
@@ -854,6 +893,7 @@ void PianoRollComponent::mouseDrag (const juce::MouseEvent& e)
         int dPitch = curPitch - dragStartPitch;
         double targetStart = std::clamp (dragOrigNoteStart + dBeat, 0.0, cachedModel.totalBeats() - dragOrigNoteLen);
         int targetPitch = std::clamp (dragOrigNotePitch + dPitch, MinMidi, MaxMidi);
+        if (cachedModel.lockToKey) targetPitch = cachedModel.snapToScale (targetPitch);
 
         proc.modifyModel ([&] (tw::ProjectModel& m)
         {

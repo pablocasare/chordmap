@@ -9,6 +9,7 @@ int main (int argc, char** argv)
     outDir.createDirectory();
 
     ChordMapProcessor proc;
+    proc.modifyModel ([] (tw::ProjectModel& m) { m.loadDefaultStarter(); });   // audio/MIDI checks run on the demo loop
     const double sr = 48000.0;
     const int block = 256;
     proc.prepareToPlay (sr, block);
@@ -81,27 +82,34 @@ int main (int argc, char** argv)
         return ok;
     };
 
-    // Shot 1: Main Piano Roll + Chord Lane (Ostinato active)
-    ed->selectTrackForQA (1);
-    ed->setBubblePaletteVisible (false);
+    // Shot 1: what a new instance looks like (blank)
+    proc.modifyModel ([] (tw::ProjectModel& m) { m.loadBlank(); });
     ed->forceRefreshUI();
-    if (! saveShot ("01_main_piano_roll.png")) return 4;
+    if (! saveShot ("01_blank_start.png")) return 4;
 
-    // Shot 2: Find Matching Chords Bubble Palette Overlay
-    ed->setBubblePaletteVisible (true);
+    // Shot 2: blank + suggestions open (no notes yet: chords of the key + starter ideas)
+    ed->setSuggestVisible (true, 0);
     ed->forceRefreshUI();
-    if (! saveShot ("02_bubble_palette.png")) return 5;
+    if (! saveShot ("02_suggest_blank.png")) return 5;
 
-    // Shot 3: Bass Track View (showing lower octave + root/in-harmony bands + ghost notes)
-    ed->setBubblePaletteVisible (false);
+    // Shot 3: a starter idea, Stabs rhythm, chords track
+    proc.modifyModel ([] (tw::ProjectModel& m) { m.applyProgressionIdea (0); m.chordStyle = tw::ChordStyle::Stabs; m.rebuildChordsTrack(); m.activeTrackIndex = 0; });
+    ed->setSuggestVisible (false);
+    ed->forceRefreshUI();
+    if (! saveShot ("03_chords_stabs.png")) return 6;
+
+    // Shot 4: bass generated from chords, bass track
+    proc.modifyModel ([] (tw::ProjectModel& m) { m.generateBass (tw::BassStyle::Offbeat); });
     ed->selectTrackForQA (2);
     ed->forceRefreshUI();
-    if (! saveShot ("03_bass_track_view.png")) return 6;
+    if (! saveShot ("04_bass_offbeat.png")) return 7;
 
-    // Shot 4: a new empty track shows the "click to draw" hint
-    ed->addEmptyTrackForQA();
+    // Shot 5: demo with suggestions based on notes
+    ed->loadDemoForQA();
+    ed->selectTrackForQA (1);
+    ed->setSuggestVisible (true, 1);
     ed->forceRefreshUI();
-    if (! saveShot ("04_empty_track_hint.png")) return 7;
+    if (! saveShot ("05_suggest_from_notes.png")) return 8;
 
     std::printf ("ALL QA PASSED!\n");
     return 0;

@@ -1,19 +1,62 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
-#include "ChordBubblePalette.h"
 #include "PianoRollComponent.h"
 #include "PluginProcessor.h"
 #include "Theme.h"
+#include <functional>
 #include <memory>
 #include <vector>
+
+// Small custom-drawn button used across the UI (text, icon, toggle, accent).
+class PillButton : public juce::Component
+{
+public:
+    enum class Icon { None, Play, Stop, Undo, Redo, Gear, Close, Left, Right, Spark };
+
+    PillButton (const twui::Fonts& f, juce::String text = {}, Icon icon = Icon::None) : fonts (f), label (std::move (text)), icon (icon)
+    {
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    }
+
+    void setText (const juce::String& t) { if (t != label) { label = t; repaint(); } }
+    void setIcon (Icon i)                { if (i != icon) { icon = i; repaint(); } }
+    void setToggled (bool t)             { if (t != toggled) { toggled = t; repaint(); } }
+    bool isToggled() const noexcept      { return toggled; }
+    void setAccent (bool a)              { accent = a; repaint(); }
+    void setDropdown (bool d)            { dropdown = d; repaint(); }
+    void setRound (bool r)               { round = r; repaint(); }
+    void setTooltipText (const juce::String& t) { tip = t; }
+
+    std::function<void()> onClick;
+
+    void paint (juce::Graphics& g) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override  { repaint(); }
+    void mouseDown (const juce::MouseEvent&) override  { down = true; repaint(); }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        down = false; repaint();
+        if (isEnabled() && getLocalBounds().contains (e.getPosition()) && onClick) onClick();
+    }
+
+    static void drawIcon (juce::Graphics& g, Icon icon, juce::Rectangle<float> r, juce::Colour c);
+
+private:
+    const twui::Fonts& fonts;
+    juce::String label, tip;
+    Icon icon = Icon::None;
+    bool toggled = false, accent = false, dropdown = false, round = false, down = false;
+};
 
 class MidiDragTile : public juce::Component
 {
 public:
-    MidiDragTile (ChordMapProcessor& processor, const twui::Fonts& fonts, int trackIdx,
-                  const juce::String& title, juce::Colour accent);
+    MidiDragTile (ChordMapProcessor& processor, const twui::Fonts& fonts);
+    void setTrack (int trackIdx, const juce::String& title, juce::Colour accent);
 
     void paint (juce::Graphics& g) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override  { repaint(); }
     void mouseDrag (const juce::MouseEvent& e) override;
     void mouseUp (const juce::MouseEvent&) override { dragging = false; }
 
@@ -26,36 +69,75 @@ private:
     bool dragging = false;
 };
 
-class TrackSidebar : public juce::Component
+// Track tabs across the top of the piano roll.
+class TrackTabs : public juce::Component
 {
 public:
-    TrackSidebar (ChordMapProcessor& processor, const twui::Fonts& fonts);
+    TrackTabs (ChordMapProcessor& processor, const twui::Fonts& fonts);
 
     void syncFromProcessor();
     void paint (juce::Graphics& g) override;
     void mouseDown (const juce::MouseEvent& e) override;
-    void mouseDrag (const juce::MouseEvent& e) override;
-    void mouseUp (const juce::MouseEvent&) override { draggingVolTrack = -1; }
+    void mouseMove (const juce::MouseEvent& e) override;
+    void mouseExit (const juce::MouseEvent&) override { hover = -2; repaint(); }
+    int preferredWidth() const;
 
     std::function<void()> onTrackSelectionChanged;
     std::function<void()> onTracksChanged;
-    std::function<void()> onBeforeEdit;   // lets the editor save an undo step
+    std::function<void()> onBeforeEdit;
 
 private:
     ChordMapProcessor& proc;
     const twui::Fonts& fonts;
     tw::ProjectModel snap;
-    int draggingVolTrack = -1;
+    std::vector<juce::Rectangle<int>> tabRects;
+    juce::Rectangle<int> addRect;
+    int hover = -2;
 
-    juce::Rectangle<int> cardRect (int index) const;
-    juce::Rectangle<int> soloRect (int index) const;
-    juce::Rectangle<int> muteRect (int index) const;
-    juce::Rectangle<int> volRect (int index) const;
-    juce::Rectangle<int> addBtnRect() const;
-    juce::Rectangle<int> clearBtnRect() const;
-    juce::Rectangle<int> demoBtnRect() const;
+    void layoutTabs();
+    juce::Rectangle<int> dotRect (int i) const;
+    void showTrackMenu (int i, juce::Point<int> screenPos);
+    void showAddMenu (juce::Point<int> screenPos);
+};
 
-    void updateTrackVolumeFromX (int trackIdx, int mouseX);
+// Side panel: chord suggestions for one bar + starter progressions.
+class SuggestPanel : public juce::Component
+{
+public:
+    SuggestPanel (ChordMapProcessor& processor, const twui::Fonts& fonts);
+
+    void setBar (int bar);
+    int getBar() const noexcept { return bar; }
+    void refresh();
+
+    void paint (juce::Graphics& g) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent& e) override;
+    void mouseExit (const juce::MouseEvent&) override { hoverRow = -1; hoverIdea = -1; repaint(); }
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+
+    std::function<void (int bar, const tw::ChordSpec&)> onUseChord;
+    std::function<void (int idea)> onUseIdea;
+    std::function<void()> onClose;
+
+private:
+    struct Row { tw::ChordSpec chord; float fit = 0.0f; bool inKey = true; };
+
+    ChordMapProcessor& proc;
+    const twui::Fonts& fonts;
+    PillButton prevBtn, nextBtn, closeBtn, inKeyBtn;
+    std::vector<Row> rows;
+    bool basedOnNotes = false;
+    bool inKeyOnly = true;
+    int bar = 0, numBars = 4;
+    int hoverRow = -1, hoverIdea = -1, pressedRow = -1;
+    bool dragStarted = false;
+
+    juce::Rectangle<int> rowRect (int i) const;
+    juce::Rectangle<int> useRect (int i) const;
+    juce::Rectangle<int> ideaRect (int i) const;
+    int ideasTop() const;
 };
 
 class ChordMapEditor : public juce::AudioProcessorEditor,
@@ -70,45 +152,48 @@ public:
     void resized() override;
     bool keyPressed (const juce::KeyPress& key) override;
 
-    // Helpers for UI controls & offline QA screenshot rendering
+    // Helpers for offline QA screenshot rendering
     void setBubblePaletteVisible (bool show, const std::vector<int>& selectedNoteIds = {});
+    void setSuggestVisible (bool show, int bar = -1);
     void selectTrackForQA (int trackIndex);
     void addEmptyTrackForQA();
+    void loadDemoForQA();
     void forceRefreshUI();
 
 private:
     void timerCallback() override;
-    void rebuildDragTiles();
-    void syncTopControls();
+    void syncControls();
+    void refreshAll();
+    void showKeyMenu();
+    void showSettingsMenu();
+    void layoutTools();
 
     ChordMapProcessor& proc;
     twui::Fonts fonts;
     twui::ChordMapLookAndFeel lnf { fonts };
 
-    // Top bar controls
-    juce::TextButton rewindBtn { "|<" };
-    juce::TextButton playBtn   { "Play" };
-    juce::TextButton loopBtn   { "Loop" };
-    juce::TextButton syncBtn   { "Host Sync" };
-    juce::Slider     bpmSlider;
-    juce::ComboBox   keyBox;
-    juce::ComboBox   scaleBox;
-    juce::ComboBox   barsBox;
-    juce::ComboBox   quantBox;
-    juce::TextButton matchBtn  { "Find Matching Chords" };
-    juce::TextButton soundBtn  { "Sound On" };
-    juce::Slider     masterVolSlider;
+    // header
+    PillButton playBtn, keyBtn, bars4Btn, bars8Btn, suggestBtn, undoBtn, redoBtn, gearBtn;
+    juce::Slider bpmSlider;
 
-    TrackSidebar       sidebar;
+    // tool row (changes with the active track)
+    juce::OwnedArray<PillButton> styleBtns;   // chord rhythms
+    juce::OwnedArray<PillButton> bassBtns;    // bass generators
+    PillButton lockBtn;
+
+    TrackTabs tabs;
     PianoRollComponent pianoRoll;
-    ChordBubblePalette bubblePalette;
+    SuggestPanel suggest;
+    MidiDragTile trackTile, allTile;
+    juce::Slider trackVol;
 
-    std::vector<std::unique_ptr<MidiDragTile>> dragTiles;
     uint32_t lastModelVersion = 0;
+    bool suggestOpen = false;
 
-    static constexpr int TopBarH    = 58;
-    static constexpr int SidebarW   = 216;
-    static constexpr int BottomBarH = 62;
+    static constexpr int HeaderH  = 60;
+    static constexpr int TabsH    = 46;
+    static constexpr int FooterH  = 62;
+    static constexpr int SuggestW = 300;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChordMapEditor)
 };
