@@ -256,6 +256,7 @@ void TrackSidebar::mouseDown (const juce::MouseEvent& e)
 
     if (clearBtnRect().contains (pt))
     {
+        if (onBeforeEdit) onBeforeEdit();
         proc.modifyModel ([] (tw::ProjectModel& m) { m.clearProject(); });
         syncFromProcessor();
         if (onTracksChanged) onTracksChanged();
@@ -264,6 +265,7 @@ void TrackSidebar::mouseDown (const juce::MouseEvent& e)
 
     if (demoBtnRect().contains (pt))
     {
+        if (onBeforeEdit) onBeforeEdit();
         proc.modifyModel ([] (tw::ProjectModel& m) { m.loadDefaultStarter(); });
         syncFromProcessor();
         if (onTracksChanged) onTracksChanged();
@@ -273,6 +275,7 @@ void TrackSidebar::mouseDown (const juce::MouseEvent& e)
     if (addBtnRect().contains (pt))
     {
         static constexpr uint32_t extraColours[] = { 0xff34d399, 0xfffbbf24, 0xff60a5fa, 0xfffb7185 };
+        if (onBeforeEdit) onBeforeEdit();
         proc.modifyModel ([&] (tw::ProjectModel& m)
         {
             if (m.tracks.size() >= 7) return;
@@ -306,6 +309,32 @@ void TrackSidebar::mouseDown (const juce::MouseEvent& e)
         {
             draggingVolTrack = i;
             updateTrackVolumeFromX (i, pt.x);
+            return;
+        }
+        if (cardRect (i).contains (pt) && e.mods.isPopupMenu())
+        {
+            juce::PopupMenu menu;
+            const bool canDelete = ! snap.tracks[(size_t) i].isChordTrack && snap.tracks.size() > 1;
+            menu.addItem (1, "Clear notes on this track", ! snap.tracks[(size_t) i].notes.empty());
+            menu.addItem (2, "Delete track", canDelete);
+            menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea ({ e.getScreenX(), e.getScreenY(), 1, 1 }),
+                                [this, i] (int r)
+            {
+                if (r == 0) return;
+                if (onBeforeEdit) onBeforeEdit();
+                proc.modifyModel ([i, r] (tw::ProjectModel& m)
+                {
+                    if (i >= (int) m.tracks.size()) return;
+                    if (r == 1) m.tracks[(size_t) i].notes.clear();
+                    else
+                    {
+                        m.tracks.erase (m.tracks.begin() + i);
+                        m.activeTrackIndex = juce::jlimit (0, (int) m.tracks.size() - 1, m.activeTrackIndex >= i ? m.activeTrackIndex - 1 : m.activeTrackIndex);
+                    }
+                });
+                syncFromProcessor();
+                if (onTracksChanged) onTracksChanged();
+            });
             return;
         }
         if (cardRect (i).contains (pt))
@@ -496,8 +525,17 @@ ChordMapEditor::ChordMapEditor (ChordMapProcessor& p)
         setBubblePaletteVisible (false);
     };
 
+    sidebar.onBeforeEdit = [this] { pianoRoll.pushUndo(); };
+
+    pianoRoll.onEmptyChordSlotClicked = [this] (int bar)
+    {
+        setBubblePaletteVisible (true, pianoRoll.getSelectedNoteIds());
+        bubblePalette.setTargetBar (bar);
+    };
+
     bubblePalette.onPlaceChordAtBar = [this] (int barIdx, const tw::ChordSpec& ch)
     {
+        pianoRoll.pushUndo();
         proc.modifyModel ([&] (tw::ProjectModel& m) { m.setChordAtBar (barIdx, ch, 0); });
         pianoRoll.syncFromProcessor();
         for (auto& t : dragTiles) t->repaint();
@@ -529,6 +567,19 @@ void ChordMapEditor::setBubblePaletteVisible (bool show, const std::vector<int>&
     }
     matchBtn.setButtonText (show ? "Hide Chords" : "Find Matching Chords");
     repaint();
+}
+
+void ChordMapEditor::addEmptyTrackForQA()
+{
+    proc.modifyModel ([] (tw::ProjectModel& m)
+    {
+        m.activeTrackIndex = m.addTrack ("Synth 5", 0xff34d399, tw::VoicePreset::SmoothLead, false);
+    });
+    sidebar.syncFromProcessor();
+    rebuildDragTiles();
+    resized();
+    pianoRoll.syncFromProcessor();
+    pianoRoll.centerOnActiveTrack();
 }
 
 void ChordMapEditor::selectTrackForQA (int trackIndex)
@@ -581,6 +632,13 @@ void ChordMapEditor::rebuildDragTiles()
     auto allTile = std::make_unique<MidiDragTile> (proc, fonts, -1, "All Tracks", twui::col::teal);
     addAndMakeVisible (*allTile);
     dragTiles.push_back (std::move (allTile));
+}
+
+bool ChordMapEditor::keyPressed (const juce::KeyPress& key)
+{
+    // keys typed while another part of the window has focus still edit the piano roll
+    if (key == juce::KeyPress::spaceKey) { playBtn.triggerClick(); return true; }
+    return pianoRoll.keyPressed (key);
 }
 
 void ChordMapEditor::timerCallback()

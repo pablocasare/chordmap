@@ -41,6 +41,9 @@ private:
     int selectedIndex = 0;
     bool dragStarted = false;
     int targetBarIndex = 0;
+public:
+    void setTargetBar (int bar) { targetBarIndex = juce::jmax (0, bar); repaint(); }
+private:
 
     juce::String sourceLabel { "Ostinato" };
     int cachedKeyRoot = 0;

@@ -39,6 +39,7 @@ public:
 
     std::function<void()> onTrackSelectionChanged;
     std::function<void()> onTracksChanged;
+    std::function<void()> onBeforeEdit;   // lets the editor save an undo step
 
 private:
     ChordMapProcessor& proc;
@@ -67,10 +68,12 @@ public:
 
     void paint (juce::Graphics& g) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress& key) override;
 
     // Helpers for UI controls & offline QA screenshot rendering
     void setBubblePaletteVisible (bool show, const std::vector<int>& selectedNoteIds = {});
     void selectTrackForQA (int trackIndex);
+    void addEmptyTrackForQA();
     void forceRefreshUI();
 
 private:

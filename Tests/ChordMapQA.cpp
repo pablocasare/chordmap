@@ -98,6 +98,11 @@ int main (int argc, char** argv)
     ed->forceRefreshUI();
     if (! saveShot ("03_bass_track_view.png")) return 6;
 
+    // Shot 4: a new empty track shows the "click to draw" hint
+    ed->addEmptyTrackForQA();
+    ed->forceRefreshUI();
+    if (! saveShot ("04_empty_track_hint.png")) return 7;
+
     std::printf ("ALL QA PASSED!\n");
     return 0;
 }

@@ -33,6 +33,13 @@ public:
     void mouseUp (const juce::MouseEvent& e) override;
     void mouseDoubleClick (const juce::MouseEvent& e) override;
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
+    bool keyPressed (const juce::KeyPress& key) override;
+
+    // Undo / redo (FL-style: Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl+Y). Call pushUndo() before any edit.
+    void pushUndo();
+    void undo();
+    void redo();
+    void deleteSelected();
 
     // DragAndDropTarget for ChordBubblePalette -> Chord Progression Lane
     bool isInterestedInDragSource (const SourceDetails& dragSourceDetails) override;
@@ -42,9 +49,10 @@ public:
 
     std::function<void (const std::vector<int>& selectedNoteIds)> onFindMatchingChords;
     std::function<void()> onModelEdited;
+    std::function<void (int bar)> onEmptyChordSlotClicked;
 
 private:
-    enum class DragMode { None, DrawNote, MoveNotes, ResizeNote, Marquee };
+    enum class DragMode { None, DrawNote, MoveNotes, ResizeNote, Marquee, Erase };
 
     ChordMapProcessor& proc;
     const twui::Fonts& fonts;
@@ -57,6 +65,13 @@ private:
     int hoverBar = -1;
 
     std::vector<int> selectedNoteIds;
+    std::vector<tw::ProjectModel> undoStack, redoStack;
+    bool eraseDidSomething = false;
+    bool dragChanged = false;
+    void eraseAt (juce::Point<float> pt);
+    void moveSelected (int semitones);
+    juce::Rectangle<float> chordRemoveRect (int bar) const;
+    juce::Rectangle<float> hintBarBounds() const;
 
     DragMode dragMode = DragMode::None;
     int dragNoteId = -1;
